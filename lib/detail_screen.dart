@@ -25,6 +25,8 @@ import 'follow_state.dart';
 import 'hongguo_series.dart';
 import 'season_strip.dart';
 
+final _searchedSeriesKeys = <String>{};
+
 class DetailScreen extends StatefulWidget {
   const DetailScreen({
     super.key,
@@ -186,8 +188,10 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Future<void> _loadSeasons(Drama drama, int generation) async {
     if (drama.source != SourceSite.hongguo.id) return;
+    final base = hongguoSeriesInfo(drama)?.baseTitle ?? drama.title;
+    final cacheKey = '${widget.store.profileEpoch}|${drama.source}|$base';
+    if (!_searchedSeriesKeys.add(cacheKey)) return;
     try {
-      final base = hongguoSeriesInfo(drama)?.baseTitle ?? drama.title;
       final items = <Drama>[];
       var page = 1;
       while (page <= 3) {
@@ -214,7 +218,9 @@ class _DetailScreenState extends State<DetailScreen> {
       unawaited(
         saveUserChange(context, () => widget.store.refreshDramas(items)),
       );
-    } catch (_) {}
+    } catch (_) {
+      _searchedSeriesKeys.remove(cacheKey);
+    }
   }
 
   Future<void> _download() async {
