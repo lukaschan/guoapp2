@@ -16,6 +16,14 @@
       "tintColor": "#DF1428",
       "versions": [
         {
+          "version": "1.0.40",
+          "date": "2026-11-29",
+          "localizedDescription": "- 新增「系列多季」（借鉴上游）：红果剧详情页底部横滑切换同一系列的各季/各部，卡片显示集数、观看进度与上线日期；打开详情时自动按剧名搜索补齐全部季数，不再只显示本地已有的；同一系列本次运行内只搜一次，重复打开不重复搜。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.40/duanjushijie-1.0.40+114-ios-unsigned.ipa",
+          "size": 33397927,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.0.39",
           "date": "2026-11-27",
           "localizedDescription": "- 修复黄果 AI 源打不开：站方停用旧信封接口，改为直连 API 路径（借鉴 iDuanJu），镜像表去掉已失效的 huangguoai.ai、新增 huangguoai.io 与 adihsppe.cc 镜像。实测目录、详情、取流均通。",
@@ -46,14 +54,6 @@
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.36/duanjushijie-1.0.36+110-ios-unsigned.ipa",
           "size": 33377655,
           "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.35",
-          "date": "2026-11-23",
-          "localizedDescription": "- 修复红果源又无法播放（平台改为按请求身份区别对待：安卓身份的播放请求被回空响应、风控未放行，设备注册接口一度回 444）：按上游红果模块社区 1.0.8（PR #3，未被上游合入）的方案移植——新增 pc 车道：同一接口带 `device_platform=pc` 时平台下发可直接播放的 bytevc1（HEVC + CENC）线路，车道顺序为默认身份 → pc 身份 → 换辅助设备再试两条 → 重注册主设备（2 分钟内最多一次，避开注册限流）；空响应与格式异常不再直接报错、与编码不兼容一样换道重试，最终错误按真实原因区分（只有编码问题／只有拦截／两者都有）；pc 车道的扁平 video_list（codec、宽高、spade_a 直接在线路项上、无 video_meta/encrypt_info 嵌套）已适配解析；video_model 字符串以 JSON 开头时不再误作 base64 解码。新增与社区版同构的车道测试 5 条（扁平 pc 线路、空响应换 pc 车道、空响应换设备、不兼容编码换 pc 车道、全空报风控）。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.35/duanjushijie-1.0.35+109-ios-unsigned.ipa",
-          "size": 33343100,
-          "minOSVersion": "15.1"
         }
       ]
     },
@@ -66,6 +66,14 @@
       "iconURL": "https://raw.githubusercontent.com/lukaschan/guoapp2/refs/heads/main/assets/app_icon_master.png",
       "tintColor": "#DF1428",
       "versions": [
+        {
+          "version": "1.0.40",
+          "date": "2026-11-29",
+          "localizedDescription": "- 新增「系列多季」（借鉴上游）：红果剧详情页底部横滑切换同一系列的各季/各部，卡片显示集数、观看进度与上线日期；打开详情时自动按剧名搜索补齐全部季数，不再只显示本地已有的；同一系列本次运行内只搜一次，重复打开不重复搜。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.40/quanjushijie-1.0.40+114-ios-unsigned.ipa",
+          "size": 33398054,
+          "minOSVersion": "15.1"
+        },
         {
           "version": "1.0.39",
           "date": "2026-11-27",
@@ -96,14 +104,6 @@
           "localizedDescription": "- 红果播放改走新一代播放器协议（7.3.9.32 小米机型身份 + 当前签名方言）：播放器专用设备身份注册后 7 分钟内有效、过期自动重注册，签名时间与服务器校时对齐；单集接口与批量接口双路取流，旧通道保留为兜底。修复红果源再次无法播放的问题。\n\n# 更新日志",
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.36/quanjushijie-1.0.36+110-ios-unsigned.ipa",
           "size": 33377555,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.35",
-          "date": "2026-11-23",
-          "localizedDescription": "- 修复红果源又无法播放（平台改为按请求身份区别对待：安卓身份的播放请求被回空响应、风控未放行，设备注册接口一度回 444）：按上游红果模块社区 1.0.8（PR #3，未被上游合入）的方案移植——新增 pc 车道：同一接口带 `device_platform=pc` 时平台下发可直接播放的 bytevc1（HEVC + CENC）线路，车道顺序为默认身份 → pc 身份 → 换辅助设备再试两条 → 重注册主设备（2 分钟内最多一次，避开注册限流）；空响应与格式异常不再直接报错、与编码不兼容一样换道重试，最终错误按真实原因区分（只有编码问题／只有拦截／两者都有）；pc 车道的扁平 video_list（codec、宽高、spade_a 直接在线路项上、无 video_meta/encrypt_info 嵌套）已适配解析；video_model 字符串以 JSON 开头时不再误作 base64 解码。新增与社区版同构的车道测试 5 条（扁平 pc 线路、空响应换 pc 车道、空响应换设备、不兼容编码换 pc 车道、全空报风控）。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.35/quanjushijie-1.0.35+109-ios-unsigned.ipa",
-          "size": 33342975,
           "minOSVersion": "15.1"
         }
       ]
