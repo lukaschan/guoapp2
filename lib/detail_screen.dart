@@ -23,6 +23,7 @@ import 'sources_screen.dart';
 import 'episode_browser.dart';
 import 'follow_state.dart';
 import 'hongguo_series.dart';
+import 'season_strip.dart';
 
 class DetailScreen extends StatefulWidget {
   const DetailScreen({
@@ -44,6 +45,7 @@ class DetailScreen extends StatefulWidget {
 
 class _DetailScreenState extends State<DetailScreen> {
   DramaDetail? _detail;
+  List<HongguoSeriesEntry> _seasons = const [];
   String? _error;
   bool _loading = true;
   int _generation = 0;
@@ -123,6 +125,7 @@ class _DetailScreenState extends State<DetailScreen> {
       });
       widget.repository.catalogUpdates.publish(merged, retryCover: true);
       unawaited(_supplement(merged, generation));
+      unawaited(_loadSeasons(merged, generation));
       await saveUserChange(context, () => widget.store.refreshDrama(merged));
       if (mounted &&
           generation == _generation &&
@@ -178,6 +181,39 @@ class _DetailScreenState extends State<DetailScreen> {
       });
       widget.repository.catalogUpdates.publish(updated);
       await saveUserChange(context, () => widget.store.refreshDrama(updated));
+    } catch (_) {}
+  }
+
+  Future<void> _loadSeasons(Drama drama, int generation) async {
+    if (drama.source != SourceSite.hongguo.id) return;
+    try {
+      final base = hongguoSeriesInfo(drama)?.baseTitle ?? drama.title;
+      final items = <Drama>[];
+      var page = 1;
+      while (page <= 3) {
+        final result = await widget.repository.catalog(
+          drama.source,
+          page: page,
+          query: base,
+        );
+        items.addAll(result.items);
+        if (!result.hasMore) break;
+        page++;
+      }
+      if (!mounted ||
+          generation != _generation ||
+          _profileEpoch != widget.store.profileEpoch) {
+        return;
+      }
+      final entries = hongguoSeriesEntries(drama, [
+        ...items,
+        ...widget.store.seriesDramasFor(drama),
+      ]);
+      if (entries.isEmpty) return;
+      setState(() => _seasons = entries);
+      unawaited(
+        saveUserChange(context, () => widget.store.refreshDramas(items)),
+      );
     } catch (_) {}
   }
 
@@ -948,58 +984,22 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Widget _seriesSelector(Drama drama) {
-    final entries = hongguoSeriesEntries(
-      drama,
-      widget.store.seriesDramasFor(drama),
-    );
+    final entries = _seasons.isNotEmpty
+        ? _seasons
+        : hongguoSeriesEntries(drama, widget.store.seriesDramasFor(drama));
     if (entries.isEmpty) return const SizedBox.shrink();
-    final colors = Theme.of(context).colorScheme;
     final notices = widget.store.following(drama.id)?.seriesSeasons ?? const {};
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('相关推荐', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in entries)
-                ChoiceChip(
-                  key: ValueKey('series-${entry.drama.id}'),
-                  label: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${entry.label} · ${entry.drama.title}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (notices[entry.drama.id]?.read == false) ...[
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.fiber_new_rounded,
-                            size: 18,
-                            color: colors.primary,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  selected: entry.drama.id == drama.id,
-                  onSelected: entry.drama.id == drama.id
-                      ? null
-                      : (_) => _openSeriesDrama(entry.drama),
-                ),
-            ],
-          ),
-        ],
+      child: SeasonStrip(
+        entries: entries,
+        currentId: drama.id,
+        watched: widget.store.watched,
+        unreadIds: {
+          for (final notice in notices.values)
+            if (!notice.read) notice.id,
+        },
+        onSelected: (entry) => _openSeriesDrama(entry.drama),
       ),
     );
   }
