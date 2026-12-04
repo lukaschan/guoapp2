@@ -16,6 +16,14 @@
       "tintColor": "#DF1428",
       "versions": [
         {
+          "version": "1.0.41",
+          "date": "2026-12-04",
+          "localizedDescription": "- 修复红果源打开播放要等很久：平台 12-02 收紧后 GD/pure 两条车道被空包拒绝，每次播放先在坏车道上耗约 20 秒。改为能用的 V5 车道优先（默认平台被拒后自动先试 pc 平台）、刚被拒的车道本次运行内跳过；另按 GuoDuo 新增 video_tab/single 车道（新设备注册画像 + 真 X-Argus/X-Ladon 签名）作兜底。实测取流从约 21 秒降到首次约 7 秒、之后约 0.5 秒。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.41/duanjushijie-1.0.41+115-ios-unsigned.ipa",
+          "size": 33426229,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.0.40",
           "date": "2026-11-29",
           "localizedDescription": "- 新增「系列多季」（借鉴上游）：红果剧详情页底部横滑切换同一系列的各季/各部，卡片显示集数、观看进度与上线日期；打开详情时自动按剧名搜索补齐全部季数，不再只显示本地已有的；同一系列本次运行内只搜一次，重复打开不重复搜。",
@@ -46,14 +54,6 @@
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.37/duanjushijie-1.0.37+111-ios-unsigned.ipa",
           "size": 33379311,
           "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.36",
-          "date": "2026-11-23",
-          "localizedDescription": "- 红果播放改走新一代播放器协议（7.3.9.32 小米机型身份 + 当前签名方言）：播放器专用设备身份注册后 7 分钟内有效、过期自动重注册，签名时间与服务器校时对齐；单集接口与批量接口双路取流，旧通道保留为兜底。修复红果源再次无法播放的问题。\n\n# 更新日志",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.36/duanjushijie-1.0.36+110-ios-unsigned.ipa",
-          "size": 33377655,
-          "minOSVersion": "15.1"
         }
       ]
     },
@@ -66,6 +66,14 @@
       "iconURL": "https://raw.githubusercontent.com/lukaschan/guoapp2/refs/heads/main/assets/app_icon_master.png",
       "tintColor": "#DF1428",
       "versions": [
+        {
+          "version": "1.0.41",
+          "date": "2026-12-04",
+          "localizedDescription": "- 修复红果源打开播放要等很久：平台 12-02 收紧后 GD/pure 两条车道被空包拒绝，每次播放先在坏车道上耗约 20 秒。改为能用的 V5 车道优先（默认平台被拒后自动先试 pc 平台）、刚被拒的车道本次运行内跳过；另按 GuoDuo 新增 video_tab/single 车道（新设备注册画像 + 真 X-Argus/X-Ladon 签名）作兜底。实测取流从约 21 秒降到首次约 7 秒、之后约 0.5 秒。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.41/quanjushijie-1.0.41+115-ios-unsigned.ipa",
+          "size": 33426350,
+          "minOSVersion": "15.1"
+        },
         {
           "version": "1.0.40",
           "date": "2026-11-29",
@@ -96,14 +104,6 @@
           "localizedDescription": "- 红果播放器设备注册补上签名头（X-Gorgon/X-Khronos/X-Argus），与当前可用的实现对齐：此前未签名的注册会被平台标记为低信任设备，注册能成功但播放接口返回空响应。修复 1.0.36 晚间再次无法播放的问题。",
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.37/quanjushijie-1.0.37+111-ios-unsigned.ipa",
           "size": 33379194,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.36",
-          "date": "2026-11-23",
-          "localizedDescription": "- 红果播放改走新一代播放器协议（7.3.9.32 小米机型身份 + 当前签名方言）：播放器专用设备身份注册后 7 分钟内有效、过期自动重注册，签名时间与服务器校时对齐；单集接口与批量接口双路取流，旧通道保留为兜底。修复红果源再次无法播放的问题。\n\n# 更新日志",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.36/quanjushijie-1.0.36+110-ios-unsigned.ipa",
-          "size": 33377555,
           "minOSVersion": "15.1"
         }
       ]
