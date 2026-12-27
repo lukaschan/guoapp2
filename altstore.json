@@ -1,62 +1,11 @@
 {
-  "name": "短剧视界",
-  "subtitle": "短剧视界 / 全剧视界 AltStore 订阅源",
-  "description": "短剧视界 / 全剧视界（guoapp2）的 AltStore 订阅源，版本随 GitHub Release 自动更新，可用于 AltStore、SideStore 等兼容应用。两版可同时安装（全剧视界自 1.0.15 起使用独立 bundle ID）。",
+  "name": "全剧视界",
+  "subtitle": "全剧视界 AltStore 订阅源",
+  "description": "全剧视界（guoapp2）的 AltStore 订阅源，版本随 GitHub Release 自动更新，可用于 AltStore、SideStore 等兼容应用。",
   "iconURL": "https://raw.githubusercontent.com/lukaschan/guoapp2/refs/heads/main/assets/app_icon_master.png",
   "website": "https://github.com/lukaschan/guoapp2",
   "tintColor": "#DF1428",
   "apps": [
-    {
-      "name": "短剧视界",
-      "bundleIdentifier": "com.duanju.duanjuApp",
-      "developerName": "lukaschan",
-      "subtitle": "仅红果站源",
-      "localizedDescription": "短剧视界：以红果为主的短剧聚合浏览、搜索与在线播放。",
-      "iconURL": "https://raw.githubusercontent.com/lukaschan/guoapp2/refs/heads/main/assets/app_icon_master.png",
-      "tintColor": "#DF1428",
-      "versions": [
-        {
-          "version": "1.0.42",
-          "date": "2026-12-09",
-          "localizedDescription": "- 红果播放启动提速：V5 车道改 pc 平台优先（默认平台已被平台空包拒绝，先试它每次白等几秒），默认平台留作兜底。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.42/duanjushijie-1.0.42+116-ios-unsigned.ipa",
-          "size": 33426258,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.41",
-          "date": "2026-12-04",
-          "localizedDescription": "- 修复红果源打开播放要等很久：平台 12-02 收紧后 GD/pure 两条车道被空包拒绝，每次播放先在坏车道上耗约 20 秒。改为能用的 V5 车道优先（默认平台被拒后自动先试 pc 平台）、刚被拒的车道本次运行内跳过；另按 GuoDuo 新增 video_tab/single 车道（新设备注册画像 + 真 X-Argus/X-Ladon 签名）作兜底。实测取流从约 21 秒降到首次约 7 秒、之后约 0.5 秒。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.41/duanjushijie-1.0.41+115-ios-unsigned.ipa",
-          "size": 33426229,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.40",
-          "date": "2026-11-29",
-          "localizedDescription": "- 新增「系列多季」（借鉴上游）：红果剧详情页底部横滑切换同一系列的各季/各部，卡片显示集数、观看进度与上线日期；打开详情时自动按剧名搜索补齐全部季数，不再只显示本地已有的；同一系列本次运行内只搜一次，重复打开不重复搜。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.40/duanjushijie-1.0.40+114-ios-unsigned.ipa",
-          "size": 33397927,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.39",
-          "date": "2026-11-27",
-          "localizedDescription": "- 修复黄果 AI 源打不开：站方停用旧信封接口，改为直连 API 路径（借鉴 iDuanJu），镜像表去掉已失效的 huangguoai.ai、新增 huangguoai.io 与 adihsppe.cc 镜像。实测目录、详情、取流均通。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.39/duanjushijie-1.0.39+113-ios-unsigned.ipa",
-          "size": 33394869,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.38",
-          "date": "2026-11-24",
-          "localizedDescription": "- 修复红果源再次无法播放：按 GuoDuo 移植补全版 V5 签名（Medusa 设备段补全），新增 GD 取流车道（ttEncrypt 注册 + 五路取流），旧车道保留兜底。开发副本实测取流成功（1080p + CENC，媒体流 206）。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.38/duanjushijie-1.0.38+112-ios-unsigned.ipa",
-          "size": 33395408,
-          "minOSVersion": "15.1"
-        }
-      ]
-    },
     {
       "name": "全剧视界",
       "bundleIdentifier": "com.duanju.duanjuApp.quanjushijie",
@@ -66,6 +15,14 @@
       "iconURL": "https://raw.githubusercontent.com/lukaschan/guoapp2/refs/heads/main/assets/app_icon_master.png",
       "tintColor": "#DF1428",
       "versions": [
+        {
+          "version": "1.0.43",
+          "date": "2026-12-27",
+          "localizedDescription": "- 红果首次播放提速：平台又收紧、V5 车道被空包拒绝后每次先串行耗十几秒才轮到能用的 LV 车道。改为 LV 与 V5 两条车道并行竞速、先到先播，坏车道记录与 LV 设备身份落盘，重启后首次播放也不再等。实测取流约 2 秒。\n- 发版范围收窄：以后只发全剧视界，平台只发 Android 与 iOS，Windows/macOS 构建关闭，短剧视界不再发新版。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.43/quanjushijie-1.0.43+117-ios-unsigned.ipa",
+          "size": 33426817,
+          "minOSVersion": "15.1"
+        },
         {
           "version": "1.0.42",
           "date": "2026-12-09",
@@ -96,14 +53,6 @@
           "localizedDescription": "- 修复黄果 AI 源打不开：站方停用旧信封接口，改为直连 API 路径（借鉴 iDuanJu），镜像表去掉已失效的 huangguoai.ai、新增 huangguoai.io 与 adihsppe.cc 镜像。实测目录、详情、取流均通。",
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.39/quanjushijie-1.0.39+113-ios-unsigned.ipa",
           "size": 33394755,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.38",
-          "date": "2026-11-24",
-          "localizedDescription": "- 修复红果源再次无法播放：按 GuoDuo 移植补全版 V5 签名（Medusa 设备段补全），新增 GD 取流车道（ttEncrypt 注册 + 五路取流），旧车道保留兜底。开发副本实测取流成功（1080p + CENC，媒体流 206）。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.38/quanjushijie-1.0.38+112-ios-unsigned.ipa",
-          "size": 33395287,
           "minOSVersion": "15.1"
         }
       ]
