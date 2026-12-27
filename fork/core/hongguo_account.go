@@ -342,19 +342,49 @@ func (downloader *Downloader) hgAccountDo(ctx context.Context, request *http.Req
 		return 0, nil, nil, err
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	// 上限 8MB 且超限明确报错：旧的 2MB LimitReader 会静默截断大响应，
+	// 截断后的 JSON 解码失败只报「返回异常」，掩盖真实原因。
+	body, err := io.ReadAll(io.LimitReader(response.Body, hgAccountMaxBody+1))
 	if err != nil {
 		return response.StatusCode, response.Header, nil, err
+	}
+	if len(body) > hgAccountMaxBody {
+		return response.StatusCode, response.Header, nil,
+			fmt.Errorf("%w（HTTP %d，超过 %d 字节）", errHGAccountTooLarge, response.StatusCode, hgAccountMaxBody)
 	}
 	return response.StatusCode, response.Header, body, nil
 }
 
+const hgAccountMaxBody = 8 << 20
+
+var errHGAccountTooLarge = errors.New("红果账号服务响应过大")
+
 func hgAccountDecodeJSON(body []byte) (map[string]any, error) {
+	return hgAccountDecodeJSONDiag(body, 0, "")
+}
+
+// hgAccountDecodeJSONDiag 解码失败时带诊断（HTTP 状态、体长、Content-Type），
+// 不含响应内容与 cookie，方便真机定位非 JSON 响应。
+func hgAccountDecodeJSONDiag(body []byte, status int, contentType string) (map[string]any, error) {
 	var payload map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
-	if err := decoder.Decode(&payload); err != nil {
-		return nil, errors.New("红果账号服务返回异常")
+	err := decoder.Decode(&payload)
+	if err == nil && payload != nil {
+		var extra any
+		if decoder.Decode(&extra) != io.EOF {
+			err = errors.New("trailing data")
+		}
+	}
+	if err != nil || payload == nil {
+		ct := strings.TrimSpace(contentType)
+		if ct == "" {
+			ct = "无 Content-Type"
+		}
+		if len(ct) > 64 {
+			ct = ct[:64]
+		}
+		return nil, fmt.Errorf("红果账号服务返回异常（HTTP %d，%d 字节，%s）", status, len(body), ct)
 	}
 	return payload, nil
 }
@@ -519,13 +549,15 @@ func hgAccountReadPairs(values [][2]string, device *hgAccountDevice) [][2]string
 	return pairs
 }
 
-// hgAccountGet 带登录 cookie 的账号读接口（分支 0 签名）。
+// hgAccountGet 带登录 cookie 的账号读接口（旧方言分支 0 签名，照 GuoDuo
+// signedAccountRequest；新方言签名预约接口不接受，见 hongguo_account_sign.go）。
 func (downloader *Downloader) hgAccountGet(ctx context.Context, session *hgAccountSession, apiPath string, values [][2]string) (map[string]any, error) {
 	device, err := downloader.hgAccountEnsureDevice(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	query, headers, err := hgCurSign(hgAccountReadPairs(values, device), time.Now().UnixMilli(), device.DeviceID, "7.2.2.32", nil, nil)
+	query, headers, err := hgOldSignAccountRead(hgAccountReadPairs(values, device),
+		hgAccountReadBase, apiPath, device, time.Now().UnixMilli(), hgOldRandomParams())
 	if err != nil {
 		return nil, errors.New("账号请求签名失败，请重试")
 	}
@@ -536,20 +568,18 @@ func (downloader *Downloader) hgAccountGet(ctx context.Context, session *hgAccou
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}
-	request.Header.Del("Content-Type")
-	request.Header.Set("User-Agent", hgAccountReadUA)
-	request.Header.Set("Passport-Sdk-Version", "50561")
-	request.Header.Set("X-Tt-Request-Tag", "t=0;n=0")
-	request.Header.Set("X-Tt-Dt", "")
 	request.Header.Set("Cookie", session.Cookie)
-	status, _, body, err := downloader.hgAccountDo(ctx, request, 15*time.Second)
+	status, responseHeader, body, err := downloader.hgAccountDo(ctx, request, 15*time.Second)
 	if err != nil {
+		if errors.Is(err, errHGAccountTooLarge) {
+			return nil, err
+		}
 		return nil, errors.New("红果账号服务连接失败，请稍后重试")
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("红果账号服务暂不可用（%d）", status)
 	}
-	payload, err := hgAccountDecodeJSON(body)
+	payload, err := hgAccountDecodeJSONDiag(body, status, responseHeader.Get("Content-Type"))
 	if err != nil {
 		return nil, err
 	}
@@ -1456,9 +1486,12 @@ func hgParseReservationRows(data map[string]any, online bool) []hgCloudReservati
 	return items
 }
 
-func (downloader *Downloader) hgAccountReservations(ctx context.Context, session *hgAccountSession) ([]hgCloudReservationItem, error) {
+// hgAccountReservations 已上线/待上线两批分别拉，照 GuoDuo 每批 catch 的语义：
+// 单批失败另一批照常返回并标 partial，两批都失败才报错（登录失效除外）。
+func (downloader *Downloader) hgAccountReservations(ctx context.Context, session *hgAccountSession) ([]hgCloudReservationItem, bool, error) {
 	items := []hgCloudReservationItem{}
 	var lastErr error
+	succeeded := 0
 	for _, online := range []bool{true, false} {
 		data, err := downloader.hgAccountGet(ctx, session, "/reading/user/subscribe/list/v1/", [][2]string{
 			{"offset", "0"}, {"limit", "50"}, {"is_online", strconv.FormatBool(online)},
@@ -1467,20 +1500,21 @@ func (downloader *Downloader) hgAccountReservations(ctx context.Context, session
 		})
 		if err != nil {
 			if errors.Is(err, errHGSessionExpired) {
-				return nil, err
+				return nil, false, err
 			}
 			lastErr = err
 			continue
 		}
+		succeeded++
 		items = append(items, hgParseReservationRows(data, online)...)
 	}
-	if len(items) == 0 && lastErr != nil {
-		return nil, lastErr
+	if succeeded == 0 && lastErr != nil {
+		return nil, false, lastErr
 	}
-	return items, nil
+	return items, lastErr != nil, nil
 }
 
-// ── 写回：收藏 / 播放进度（分支 2 签名，照 GuoDuo account-feed.cjs）──
+// ── 写回：收藏 / 播放进度（旧方言分支 2 签名，照 GuoDuo account-feed.cjs）──
 
 func hgAccountWritePairs(device *hgAccountDevice) [][2]string {
 	return [][2]string{
@@ -1499,7 +1533,8 @@ func (downloader *Downloader) hgAccountWrite(ctx context.Context, session *hgAcc
 	if err != nil {
 		return err
 	}
-	query, headers, err := hgCurSignBranch(hgAccountWritePairs(device), time.Now().UnixMilli(), device.DeviceID, "7.3.5.32", body, nil, 2)
+	query, headers, err := hgOldSignAccountWrite(hgAccountWritePairs(device),
+		hgAccountWriteBase, apiPath, body, device, time.Now().UnixMilli(), hgOldRandomParams())
 	if err != nil {
 		return errors.New("请求签名失败，请重试")
 	}
@@ -1510,24 +1545,18 @@ func (downloader *Downloader) hgAccountWrite(ctx context.Context, session *hgAcc
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}
-	request.Header.Set("User-Agent", hgAccountWriteUA)
-	request.Header.Set("Passport-Sdk-Version", "50561")
-	request.Header.Set("X-Reading-Request", fmt.Sprintf("%d-%d", time.Now().UnixMilli(), time.Now().UnixNano()%0x7fffffff))
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("X-XS-From-Web", "0")
-	request.Header.Set("Sdk-Version", "2")
-	request.Header.Set("X-SS-DP", "8662")
-	request.Header.Set("X-Tt-Store-Region", "cn")
-	request.Header.Set("X-Tt-Store-Region-Src", "did")
-	request.Header.Set("Content-Type", "application/json; charset=utf-8")
 	request.Header.Set("Cookie", session.Cookie)
-	status, _, content, err := downloader.hgAccountDo(ctx, request, 15*time.Second)
+	status, responseHeader, content, err := downloader.hgAccountDo(ctx, request, 15*time.Second)
 	if err != nil {
+		if errors.Is(err, errHGAccountTooLarge) {
+			return err
+		}
 		return errors.New("网络连接失败，请稍后重试")
 	}
-	payload, decodeErr := hgAccountDecodeJSON(content)
+	payload, decodeErr := hgAccountDecodeJSONDiag(content, status, responseHeader.Get("Content-Type"))
 	if status != http.StatusOK || decodeErr != nil {
-		return fmt.Errorf("%s失败（HTTP %d）", what, status)
+		// 区分服务端拒绝与响应不可解析，诊断信息不含响应内容。
+		return fmt.Errorf("%s失败：%w", what, decodeErr)
 	}
 	code := int64(hgAccountNumber(payload["code"]))
 	if payload["code"] == nil {
@@ -1726,8 +1755,9 @@ func (downloader *Downloader) hongguoAccount(ctx context.Context, command string
 		result = map[string]any{"items": items}
 	case "reservations":
 		var items []hgCloudReservationItem
-		items, err = downloader.hgAccountReservations(ctx, session)
-		result = map[string]any{"items": items}
+		var partial bool
+		items, partial, err = downloader.hgAccountReservations(ctx, session)
+		result = map[string]any{"items": items, "partial": partial}
 	case "setFavorite":
 		result, err = downloader.hgAccountSetFavorite(ctx, session, input.SeriesID, input.Add)
 	case "reportProgress":

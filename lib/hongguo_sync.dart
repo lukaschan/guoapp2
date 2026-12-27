@@ -76,10 +76,16 @@ class HongguoSync extends ChangeNotifier {
       final history = await repository.hongguoCloudHistory();
       final merged = await store.mergeCloudHistory(history);
       cloudFavorites = await repository.hongguoCloudFavorites();
-      cloudReservations = await repository.hongguoCloudReservations();
+      // 预约拉取失败不中断整轮同步：历史/收藏已合并，存量推送照常。
+      String? reservationError;
+      try {
+        cloudReservations = await repository.hongguoCloudReservations();
+      } catch (error) {
+        reservationError = '预约同步失败：$error';
+      }
       final pushed = await _pushLocalFavorites();
       lastSyncAt = DateTime.now();
-      lastError = null;
+      lastError = reservationError;
       lastSyncNote = [
         if (merged > 0) '合并 $merged 条观看记录',
         if (pushed.$1 > 0) '推送 ${pushed.$1} 部追剧到红果',
@@ -144,7 +150,7 @@ class HongguoSync extends ChangeNotifier {
       try {
         final confirmed = await repository.hongguoSetFavorite(seriesId, added);
         if (!confirmed) {
-          lastError = added ? '追剧未能同步到红果，稍后刷新重试' : '取消追剧未能同步到红果';
+          lastError = added ? '追剧写回未获红果确认，稍后刷新重试' : '取消追剧写回未获红果确认';
           notifyListeners();
         }
         cloudFavorites = await repository.hongguoCloudFavorites();
@@ -195,16 +201,20 @@ class HongguoSync extends ChangeNotifier {
     }
     _lastReportKey = key;
     _lastReportAt = now;
-    unawaited(
-      repository
-          .hongguoReportProgress(
-            seriesId: seriesId,
-            episodeId: episode.id,
-            index: index,
-            positionMs: (positionSeconds * 1000).round(),
-          )
-          .catchError((Object _) => false),
-    );
+    unawaited(() async {
+      try {
+        await repository.hongguoReportProgress(
+          seriesId: seriesId,
+          episodeId: episode.id,
+          index: index,
+          positionMs: (positionSeconds * 1000).round(),
+        );
+      } catch (error) {
+        // 服务端拒绝（带 code）与网络失败都显示在账号同步行，不打扰播放。
+        lastError = '播放记录写回失败：$error';
+        notifyListeners();
+      }
+    }());
   }
 
   Future<void> onSignedIn(HongguoAccount signedIn) async {
