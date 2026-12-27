@@ -32,6 +32,7 @@ import 'player_menu.dart';
 import 'television_controls.dart';
 import 'widgets.dart';
 import 'sources_screen.dart';
+import 'hongguo_sync.dart';
 import 'lan_controller.dart';
 import 'video_enhancement.dart';
 import 'video_output_size.dart';
@@ -841,6 +842,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     _syncDanmaku();
   }
 
+  void _reportHongguoProgress(double position, {required bool flush}) {
+    if (_openedIndex < 0 || _openedIndex >= widget.detail.episodes.length) {
+      return;
+    }
+    HongguoSync.current?.reportProgress(
+      drama: widget.detail.drama,
+      episode: widget.detail.episodes[_openedIndex],
+      index: widget.detail.episodes[_openedIndex].number - 1,
+      positionSeconds: position,
+      flush: flush,
+    );
+  }
+
   Future<void> _saveProgress({bool flush = false}) async {
     if (_openedIndex < 0 || widget.store.profileEpoch != _profileEpoch) {
       return;
@@ -854,7 +868,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     final progressKey =
         '${widget.mediaId ?? widget.detail.drama.id}:$_openedIndex:$position:$duration';
     if (_savedProgressKey == progressKey && _saveWarning == null) {
-      if (flush && widget.mediaId == null) LanController.current?.flush();
+      if (flush && widget.mediaId == null) {
+        LanController.current?.flush();
+        _reportHongguoProgress(position, flush: true);
+      }
       return;
     }
     final entry = WatchEntry(
@@ -874,6 +891,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         await store.saveMediaWatch(widget.mediaId!, entry);
       }
       _savedProgressKey = progressKey;
+      if (widget.mediaId == null) {
+        _reportHongguoProgress(position, flush: flush);
+      }
       if (mounted && !_closed && _saveWarning != null) {
         setState(() => _saveWarning = null);
       }
@@ -1209,9 +1229,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _notice(String message) {
     if (!mounted || _closed) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _setPreferences(PlaybackPreferences preferences) async {
@@ -2023,9 +2042,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   children: [
                     Text(
                       drama.title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     if (meta.isNotEmpty) ...[
                       const SizedBox(height: 6),

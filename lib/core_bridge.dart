@@ -20,6 +20,7 @@ import 'catalog_updates.dart';
 import 'download_collections.dart';
 import 'resource_settings.dart';
 import 'sorani_account.dart';
+import 'hongguo_account.dart';
 
 typedef _NativeRequest = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _DartRequest = Pointer<Utf8> Function(Pointer<Utf8>);
@@ -139,6 +140,31 @@ abstract class AppRepository {
     required SoraniCaptchaTrack track,
   }) async => throw AppFailure('当前版本不支持登录青空次元');
   Future<SoraniAccount> soraniLogout() async => const SoraniAccount();
+  Future<HongguoAccount> hongguoAccount() async => const HongguoAccount();
+  Future<HongguoQrLogin> hongguoQrStart() async =>
+      throw AppFailure('当前版本不支持登录红果账号');
+  Future<HongguoLoginStep> hongguoQrPoll(String loginId) async =>
+      throw AppFailure('当前版本不支持登录红果账号');
+  Future<void> hongguoQrCancel(String loginId) async {}
+  Future<void> hongguoPhoneSend(String phone) async =>
+      throw AppFailure('当前版本不支持登录红果账号');
+  Future<HongguoLoginStep> hongguoPhoneLogin(String code) async =>
+      throw AppFailure('当前版本不支持登录红果账号');
+  Future<HongguoLoginStep> hongguoPhoneVerify() async =>
+      throw AppFailure('当前版本不支持登录红果账号');
+  Future<void> hongguoPhoneCancel() async {}
+  Future<HongguoAccount> hongguoLogout() async => const HongguoAccount();
+  Future<List<HongguoCloudHistory>> hongguoCloudHistory() async => const [];
+  Future<List<HongguoCloudFavorite>> hongguoCloudFavorites() async => const [];
+  Future<List<HongguoCloudReservation>> hongguoCloudReservations() async =>
+      const [];
+  Future<bool> hongguoSetFavorite(String seriesId, bool add) async => false;
+  Future<bool> hongguoReportProgress({
+    required String seriesId,
+    required String episodeId,
+    required int index,
+    required int positionMs,
+  }) async => false;
   Future<List<String>> suggestions(String query) async => const [];
   Future<ProducerWorks> producerWorks(Drama drama) async =>
       const ProducerWorks('', []);
@@ -227,6 +253,7 @@ class NativeRepository extends AppRepository {
     if (status == 'revived' || status == 'reset') _streamGeneration++;
     return status;
   }
+
   LocalStore? access;
   final _readOwner = DateTime.now().microsecondsSinceEpoch.toString();
   int _readSequence = 0;
@@ -518,6 +545,113 @@ class NativeRepository extends AppRepository {
     return SoraniAccount.fromJson(
       await _call({'action': 'soraniAccount', 'command': 'logout'}),
     );
+  }
+
+  Future<Map<String, dynamic>> _hongguoAccount(
+    String command, [
+    Map<String, dynamic> input = const {},
+  ]) {
+    _authorize('hongguo');
+    return _call({
+      'action': 'hongguoAccount',
+      'command': command,
+      'hongguoAccount': input,
+    });
+  }
+
+  @override
+  Future<HongguoAccount> hongguoAccount() async =>
+      HongguoAccount.fromJson(await _hongguoAccount('status'));
+
+  @override
+  Future<HongguoQrLogin> hongguoQrStart() async =>
+      HongguoQrLogin.fromJson(await _hongguoAccount('qrStart'));
+
+  @override
+  Future<HongguoLoginStep> hongguoQrPoll(String loginId) async =>
+      HongguoLoginStep.fromJson(
+        await _hongguoAccount('qrPoll', {'loginId': loginId}),
+      );
+
+  @override
+  Future<void> hongguoQrCancel(String loginId) async {
+    await _hongguoAccount('qrCancel', {'loginId': loginId});
+  }
+
+  @override
+  Future<void> hongguoPhoneSend(String phone) async {
+    await _hongguoAccount('phoneSend', {'phone': phone});
+  }
+
+  @override
+  Future<HongguoLoginStep> hongguoPhoneLogin(String code) async =>
+      HongguoLoginStep.fromJson(
+        await _hongguoAccount('phoneLogin', {'code': code}),
+      );
+
+  @override
+  Future<HongguoLoginStep> hongguoPhoneVerify() async =>
+      HongguoLoginStep.fromJson(await _hongguoAccount('phoneVerify'));
+
+  @override
+  Future<void> hongguoPhoneCancel() async {
+    await _hongguoAccount('phoneCancel');
+  }
+
+  @override
+  Future<HongguoAccount> hongguoLogout() async =>
+      HongguoAccount.fromJson(await _hongguoAccount('logout'));
+
+  @override
+  Future<List<HongguoCloudHistory>> hongguoCloudHistory() async {
+    final result = await _hongguoAccount('history');
+    return [
+      for (final row in (result['items'] as List? ?? const []))
+        HongguoCloudHistory.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  @override
+  Future<List<HongguoCloudFavorite>> hongguoCloudFavorites() async {
+    final result = await _hongguoAccount('favorites');
+    return [
+      for (final row in (result['items'] as List? ?? const []))
+        HongguoCloudFavorite.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  @override
+  Future<List<HongguoCloudReservation>> hongguoCloudReservations() async {
+    final result = await _hongguoAccount('reservations');
+    return [
+      for (final row in (result['items'] as List? ?? const []))
+        HongguoCloudReservation.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  @override
+  Future<bool> hongguoSetFavorite(String seriesId, bool add) async {
+    final result = await _hongguoAccount('setFavorite', {
+      'seriesId': seriesId,
+      'add': add,
+    });
+    return result['confirmed'] == true;
+  }
+
+  @override
+  Future<bool> hongguoReportProgress({
+    required String seriesId,
+    required String episodeId,
+    required int index,
+    required int positionMs,
+  }) async {
+    final result = await _hongguoAccount('reportProgress', {
+      'seriesId': seriesId,
+      'episodeId': episodeId,
+      'index': index,
+      'positionMs': positionMs,
+    });
+    return result['ok'] == true;
   }
 
   void _authorize(String source, {bool download = false}) {

@@ -17,6 +17,7 @@ import 'local_store.dart';
 import 'profiles_screen.dart';
 import 'media_library.dart';
 import 'package_smoke.dart';
+import 'hongguo_sync.dart';
 import 'lan_controller.dart';
 import 'player_screen.dart';
 import 'video_enhancement_assets.dart';
@@ -60,6 +61,8 @@ class _AppBootstrapState extends State<AppBootstrap>
     WidgetsBinding.instance.removeObserver(this);
     LanController.current?.dispose();
     LanController.current = null;
+    HongguoSync.current?.dispose();
+    HongguoSync.current = null;
     MediaLibrary.current?.dispose();
     MediaLibrary.current = null;
     store?.dispose();
@@ -88,9 +91,9 @@ class _AppBootstrapState extends State<AppBootstrap>
         unawaited(library.cancel());
       }
       unawaited(
-        NativeRepository(
-          background: true,
-        ).controlDownloads('pauseAll').catchError((Object _) {}),
+        NativeRepository(background: true)
+            .controlDownloads('pauseAll')
+            .catchError((Object _) {}),
       );
     } else if (state == AppLifecycleState.resumed) {
       if (library != null) library.suspended = false;
@@ -119,6 +122,9 @@ class _AppBootstrapState extends State<AppBootstrap>
         setState(() {
           store = LocalStore(preferences);
           repository.access = store;
+          HongguoSync.current?.dispose();
+          HongguoSync.current = HongguoSync(repository, store!);
+          unawaited(HongguoSync.current!.refreshStatus());
           MediaLibrary.attach(repository, store!);
           LanController.current?.dispose();
           final link = LanController(

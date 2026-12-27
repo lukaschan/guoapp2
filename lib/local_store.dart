@@ -10,6 +10,7 @@ import 'playback_preferences.dart';
 import 'download_preferences.dart';
 import 'catalog_sort.dart';
 import 'follow_state.dart';
+import 'hongguo_account.dart';
 import 'hongguo_series.dart';
 import 'lan_sync_models.dart';
 
@@ -31,6 +32,10 @@ class LocalStore extends ChangeNotifier {
   final Map<String, Drama> _favorites = {};
   final Map<String, FollowState> _followStates = {};
   final Map<String, Drama> _seriesCandidates = {};
+  Map<String, int> _hongguoHiddenHistory = {};
+
+  /// 追剧开关变更后回调（红果云端收藏写回挂在这里）；added 为变更后的追剧状态。
+  void Function(Drama drama, bool added)? onFavoriteChanged;
   Future<void> _writes = Future<void>.value();
   List<LocalProfile> _profiles = [];
   String _current = 'default';
@@ -97,6 +102,7 @@ class LocalStore extends ChangeNotifier {
     _favorites.clear();
     _followStates.clear();
     _seriesCandidates.clear();
+    _hongguoHiddenHistory = {};
     _epoch++;
   }
 
@@ -168,7 +174,18 @@ class LocalStore extends ChangeNotifier {
     _favorites.clear();
     _followStates.clear();
     _seriesCandidates.clear();
+    _hongguoHiddenHistory = {};
     if (_configurationError != null) return;
+    try {
+      final raw = jsonDecode(_string(_key('hongguoHiddenHistory')) ?? '{}');
+      if (raw is Map) {
+        _hongguoHiddenHistory = {
+          for (final entry in raw.entries)
+            if (entry.key is String && entry.value is num)
+              entry.key as String: (entry.value as num).toInt(),
+        };
+      }
+    } catch (_) {}
     for (final row in readJsonList(_string(_key('history')))) {
       try {
         final entry = WatchEntry.fromJson(row);
@@ -219,6 +236,8 @@ class LocalStore extends ChangeNotifier {
       .toList()
       .reversed
       .toList();
+  Map<String, int> get hongguoHiddenHistory =>
+      Map.unmodifiable(_hongguoHiddenHistory);
   WatchEntry? watched(String id) {
     WatchEntry? entry = _history[id];
     if (entry == null && isFavorite(id)) {
@@ -488,6 +507,7 @@ class LocalStore extends ChangeNotifier {
       });
       _loadLibrary();
       _notify();
+      onFavoriteChanged?.call(drama, entries.containsKey(drama.id));
     });
   }
 
@@ -502,6 +522,7 @@ class LocalStore extends ChangeNotifier {
       if (!_favorites.containsKey(drama.id) && _favorites.length >= 20000) {
         throw StateError('追剧数量已达上限，请先整理追剧');
       }
+      final wasFavorite = _favorites.containsKey(drama.id);
       final current = _favorites[drama.id]?.merge(drama) ?? drama;
       final entries = Map.of(_favorites)..[drama.id] = current;
       final state =
@@ -518,6 +539,7 @@ class LocalStore extends ChangeNotifier {
       });
       _loadLibrary();
       _notify();
+      if (!wasFavorite) onFavoriteChanged?.call(current, true);
     });
   }
 
@@ -573,10 +595,13 @@ class LocalStore extends ChangeNotifier {
           current.drama,
         );
       }
+      final hidden = {..._hongguoHiddenHistory}..remove(entry.drama.id);
       await _commit({
         _key('history'): jsonEncode(
           sorted.take(300).map((entry) => entry.toJson()).toList(),
         ),
+        if (hidden.length != _hongguoHiddenHistory.length)
+          _key('hongguoHiddenHistory'): jsonEncode(hidden),
         if (following != null) ...{
           _key('followStates'): _encodeFollowStates(states),
           _key('favorites'): jsonEncode(
@@ -620,12 +645,26 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  Map<String, int> _hiddenWith(Iterable<String> ids) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final hidden = {..._hongguoHiddenHistory};
+    for (final id in ids) {
+      if (id.startsWith('hongguo:')) hidden[id] = now;
+    }
+    if (hidden.length > 5000) {
+      final sorted = hidden.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      return Map.fromEntries(sorted.take(5000));
+    }
+    return hidden;
+  }
+
   Future<void> clearHistory() {
     final epoch = _epoch;
     return _queue(() async {
       if (locked || epoch != _epoch) return;
       await _commit(
-        {},
+        {_key('hongguoHiddenHistory'): jsonEncode(_hiddenWith(_history.keys))},
         remove: [_key('history')],
         clearSyncProgress: {..._history.keys, ...lanDocument.records.keys},
       );
@@ -644,12 +683,78 @@ class LocalStore extends ChangeNotifier {
           _key('history'): jsonEncode(
             entries.values.map((entry) => entry.toJson()).toList(),
           ),
+          _key('hongguoHiddenHistory'): jsonEncode(_hiddenWith([id])),
         },
         clearSyncProgress: {id},
       );
       _loadLibrary();
       _notify();
     });
+  }
+
+  /// 把红果云端观看历史合并进最近观看：按 updatedAt 新者胜；
+  /// 本地删过的（墓碑）云端旧记录不复活，云端有更新进度才重新出现。
+  /// 返回实际合并条数。
+  Future<int> mergeCloudHistory(List<HongguoCloudHistory> items) async {
+    final epoch = _epoch;
+    var result = 0;
+    await _queue(() async {
+      if (locked || epoch != _epoch || !allowsSource('hongguo')) return;
+      final entries = Map.of(_history);
+      final hidden = {..._hongguoHiddenHistory};
+      final states = Map.of(_followStates);
+      final favorites = Map.of(_favorites);
+      var changed = 0;
+      var hiddenChanged = false;
+      for (final item in items) {
+        final id = 'hongguo:${item.seriesId}';
+        final tombstone = hidden[id];
+        if (tombstone != null && item.updatedAtMs <= tombstone) continue;
+        if (tombstone != null) {
+          hidden.remove(id);
+          hiddenChanged = true;
+        }
+        final existing = entries[id];
+        if (existing != null &&
+            existing.updatedAt.millisecondsSinceEpoch >= item.updatedAtMs) {
+          continue;
+        }
+        var entry = item.toWatchEntry();
+        if (existing != null) {
+          entry = WatchEntry(
+            drama: existing.drama.merge(entry.drama),
+            episode: entry.episode,
+            position: entry.position,
+            duration: entry.duration,
+            updatedAt: entry.updatedAt,
+          );
+        }
+        entries[id] = entry;
+        changed++;
+        final following = states[id];
+        if (following != null && favorites[id] != null) {
+          states[id] = following.afterPlayback(entry);
+          favorites[id] = favorites[id]!.merge(entry.drama);
+        }
+      }
+      if (changed == 0 && !hiddenChanged) return;
+      final sorted = entries.values.toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      await _commit({
+        _key('history'): jsonEncode(
+          sorted.take(300).map((entry) => entry.toJson()).toList(),
+        ),
+        _key('hongguoHiddenHistory'): jsonEncode(hidden),
+        _key('followStates'): _encodeFollowStates(states),
+        _key('favorites'): jsonEncode(
+          favorites.values.map((entry) => entry.toJson()).toList(),
+        ),
+      }, syncUrgent: false);
+      _loadLibrary();
+      _notify();
+      result = changed;
+    });
+    return result;
   }
 
   Future<void> refreshDrama(Drama drama) =>
@@ -934,6 +1039,9 @@ class LocalStore extends ChangeNotifier {
             'recentSearches': jsonDecode(
               _string(_key('recentSearches', profile.id)) ?? '[]',
             ),
+            'hongguoHiddenHistory': jsonDecode(
+              _string(_key('hongguoHiddenHistory', profile.id)) ?? '{}',
+            ),
           },
       },
     });
@@ -1007,6 +1115,15 @@ class LocalStore extends ChangeNotifier {
         Map<String, dynamic>.from(library['catalogView'] as Map? ?? {}),
       );
       final searches = library['recentSearches'] as List? ?? [];
+      final hiddenHistory = library['hongguoHiddenHistory'];
+      if (hiddenHistory != null &&
+          (hiddenHistory is! Map ||
+              hiddenHistory.length > 5000 ||
+              hiddenHistory.entries.any(
+                (entry) => entry.key is! String || entry.value is! num,
+              ))) {
+        throw const FormatException('备份红果历史墓碑无效');
+      }
       if (searches.length > 20 ||
           searches.any(
             (value) => value is! String || value.runes.length > 80,
@@ -1067,6 +1184,9 @@ class LocalStore extends ChangeNotifier {
         _key('recentSearches', profile.id): jsonEncode(
           library['recentSearches'] ?? [],
         ),
+        _key('hongguoHiddenHistory', profile.id): jsonEncode(
+          library['hongguoHiddenHistory'] ?? {},
+        ),
       });
     }
     await _commit(values, replace: true);
@@ -1094,13 +1214,11 @@ class LocalStore extends ChangeNotifier {
           final values = raw == null
               ? null
               : (jsonDecode(raw) as Map)['values'] as Map;
-          final records =
-              jsonDecode(
-                    (values?['profiles'] as String?) ??
-                        preferences.getString('profiles') ??
-                        '[]',
-                  )
-                  as List;
+          final records = jsonDecode(
+            (values?['profiles'] as String?) ??
+                preferences.getString('profiles') ??
+                '[]',
+          ) as List;
           for (final row in records) {
             if (row is Map && row['admin'] == true) {
               originalAdmin = LocalProfile.fromJson(
@@ -1109,9 +1227,8 @@ class LocalStore extends ChangeNotifier {
             }
           }
         } catch (_) {}
-        final backupAdmin = _readProfiles(
-          data['profiles'],
-        ).firstWhere((profile) => profile.admin);
+        final backupAdmin = _readProfiles(data['profiles'])
+            .firstWhere((profile) => profile.admin);
         final verifier = originalAdmin?.protected == true
             ? originalAdmin!
             : backupAdmin;
