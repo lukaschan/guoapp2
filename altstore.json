@@ -16,6 +16,14 @@
       "tintColor": "#DF1428",
       "versions": [
         {
+          "version": "1.0.44",
+          "date": "2026-12-27",
+          "localizedDescription": "- 新增红果账号登录（手机号验证码/扫码）：追剧页新增与「我的追剧」平行的「收藏」「预约」tab 显示云端列表，观看记录与红果合并同步，追剧开关与播放进度写回红果，本地存量追剧登录后自动推送收敛。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.44/quanjushijie-1.0.44+118-ios-unsigned.ipa",
+          "size": 33618667,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.0.43",
           "date": "2026-12-27",
           "localizedDescription": "- 红果首次播放提速：平台又收紧、V5 车道被空包拒绝后每次先串行耗十几秒才轮到能用的 LV 车道。改为 LV 与 V5 两条车道并行竞速、先到先播，坏车道记录与 LV 设备身份落盘，重启后首次播放也不再等。实测取流约 2 秒。\n- 发版范围收窄：以后只发全剧视界，平台只发 Android 与 iOS，Windows/macOS 构建关闭，短剧视界不再发新版。",
@@ -45,14 +53,6 @@
           "localizedDescription": "- 新增「系列多季」（借鉴上游）：红果剧详情页底部横滑切换同一系列的各季/各部，卡片显示集数、观看进度与上线日期；打开详情时自动按剧名搜索补齐全部季数，不再只显示本地已有的；同一系列本次运行内只搜一次，重复打开不重复搜。",
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.40/quanjushijie-1.0.40+114-ios-unsigned.ipa",
           "size": 33398054,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.39",
-          "date": "2026-11-27",
-          "localizedDescription": "- 修复黄果 AI 源打不开：站方停用旧信封接口，改为直连 API 路径（借鉴 iDuanJu），镜像表去掉已失效的 huangguoai.ai、新增 huangguoai.io 与 adihsppe.cc 镜像。实测目录、详情、取流均通。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.39/quanjushijie-1.0.39+113-ios-unsigned.ipa",
-          "size": 33394755,
           "minOSVersion": "15.1"
         }
       ]
