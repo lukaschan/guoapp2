@@ -11,13 +11,6 @@ TINT = '#DF1428'
 MIN_OS = '15.1'
 EDITIONS = [
     {
-        'slug': 'duanjushijie',
-        'name': '短剧视界',
-        'bundleIdentifier': 'com.duanju.duanjuApp',
-        'subtitle': '仅红果站源',
-        'localizedDescription': '短剧视界：以红果为主的短剧聚合浏览、搜索与在线播放。',
-    },
-    {
         'slug': 'quanjushijie',
         'name': '全剧视界',
         'bundleIdentifier': 'com.duanju.duanjuApp.quanjushijie',
@@ -50,11 +43,10 @@ def skeleton(slug):
     icon = (f'https://raw.githubusercontent.com/{slug}'
             '/refs/heads/main/assets/app_icon_master.png')
     return {
-        'name': '短剧视界',
-        'subtitle': '短剧视界 / 全剧视界 AltStore 订阅源',
-        'description': ('短剧视界 / 全剧视界（guoapp2）的 AltStore 订阅源，版本随 '
-                        'GitHub Release 自动更新，可用于 AltStore、SideStore 等兼容应用。'
-                        '两版可同时安装（全剧视界自 1.0.15 起使用独立 bundle ID）。'),
+        'name': '全剧视界',
+        'subtitle': '全剧视界 AltStore 订阅源',
+        'description': ('全剧视界（guoapp2）的 AltStore 订阅源，版本随 '
+                        'GitHub Release 自动更新，可用于 AltStore、SideStore 等兼容应用。'),
         'iconURL': icon,
         'website': f'https://github.com/{slug}',
         'tintColor': TINT,
