@@ -16,6 +16,14 @@
       "tintColor": "#DF1428",
       "versions": [
         {
+          "version": "1.0.46",
+          "date": "2026-12-28",
+          "localizedDescription": "- 修复播放进度写回红果不生效（分集复合 ID 未剥出 vid，进度从未发出），同步时自动补报本地领先云端的存量进度；追剧页「我的追剧」与「收藏」合并为「追剧与收藏」tab，底栏进追剧页默认展示「预约」，可在设置里改。",
+          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.46/quanjushijie-1.0.46+120-ios-unsigned.ipa",
+          "size": 33646778,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.0.45",
           "date": "2026-12-28",
           "localizedDescription": "- 修复红果账号预约获取失败与追剧/播放进度写回失败：账号读写改用 GuoDuo 同款旧方言签名（此前新方言签名预约与写接口不接受），预约单批失败不再整页报错。",
@@ -45,14 +53,6 @@
           "localizedDescription": "- 红果播放启动提速：V5 车道改 pc 平台优先（默认平台已被平台空包拒绝，先试它每次白等几秒），默认平台留作兜底。",
           "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.42/quanjushijie-1.0.42+116-ios-unsigned.ipa",
           "size": 33426392,
-          "minOSVersion": "15.1"
-        },
-        {
-          "version": "1.0.41",
-          "date": "2026-12-04",
-          "localizedDescription": "- 修复红果源打开播放要等很久：平台 12-02 收紧后 GD/pure 两条车道被空包拒绝，每次播放先在坏车道上耗约 20 秒。改为能用的 V5 车道优先（默认平台被拒后自动先试 pc 平台）、刚被拒的车道本次运行内跳过；另按 GuoDuo 新增 video_tab/single 车道（新设备注册画像 + 真 X-Argus/X-Ladon 签名）作兜底。实测取流从约 21 秒降到首次约 7 秒、之后约 0.5 秒。",
-          "downloadURL": "https://github.com/lukaschan/guoapp2/releases/download/v1.0.41/quanjushijie-1.0.41+115-ios-unsigned.ipa",
-          "size": 33426350,
           "minOSVersion": "15.1"
         }
       ]
