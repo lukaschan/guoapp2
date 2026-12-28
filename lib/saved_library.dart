@@ -57,6 +57,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
   void initState() {
     super.initState();
     if (!widget.history) {
+      _tab = widget.store.savedDefaultTab == 'favorites' ? 0 : 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!sync.statusLoaded) sync.refreshStatus();
       });
@@ -94,12 +95,21 @@ class _SavedLibraryState extends State<SavedLibrary> {
         : () => widget.onDownload!(drama),
   );
 
-  Widget _tile(Drama drama, {FocusNode? focusNode, VoidCallback? onFocus}) {
+  Widget _tile(
+    Drama drama, {
+    HongguoCloudFavorite? cloudOnly,
+    FocusNode? focusNode,
+    VoidCallback? onFocus,
+  }) {
     final watched = widget.store.watched(drama.id);
     final state = widget.store.following(drama.id);
-    final badge = state == null
+    final badge = cloudOnly != null
+        ? '收藏'
+        : state == null
         ? null
         : '${state.label}${state.hasUpdates ? ' · ${state.updateLabel}' : ''}';
+    void actions() =>
+        cloudOnly != null ? _removeCloudFavorite(cloudOnly) : _actions(drama);
     return DramaTile(
       key: ValueKey('saved-${drama.id}'),
       drama: drama,
@@ -107,23 +117,45 @@ class _SavedLibraryState extends State<SavedLibrary> {
       focusNode: focusNode,
       onFocus: onFocus,
       onTap: () => widget.onOpen(drama),
-      onMore: () => _actions(drama),
-      actions: DramaActionButton(
-        drama: drama,
-        onPressed: () => _actions(drama),
-      ),
+      onMore: actions,
+      actions: DramaActionButton(drama: drama, onPressed: actions),
       badge: badge,
-      subtitle: watched == null
-          ? SourceSite.byId(drama.source).name
-          : '第 ${watched.episode} 集 · ${formatPosition(watched.position)}',
+      subtitle: watched != null
+          ? '第 ${watched.episode} 集 · ${formatPosition(watched.position)}'
+          : cloudOnly != null
+          ? cloudOnly.episodes > 0
+                ? '红果收藏 · 共 ${cloudOnly.episodes} 集'
+                : '红果收藏'
+          : SourceSite.byId(drama.source).name,
     );
+  }
+
+  /// 「追剧与收藏」合并列表：本地追剧（原顺序）在前，云端独有收藏
+  /// 按收藏时间倒序并入后面；两边都有只留本地条目（取消时两边一起取消）。
+  List<(Drama, HongguoCloudFavorite?)> _mergedFavorites() {
+    final local = widget.store.favorites;
+    final localIds = local.map((drama) => drama.id).toSet();
+    final cloudOnly = sync.loggedIn
+        ? sync.cloudFavorites
+              .where((item) => !localIds.contains(item.drama.id))
+              .toList()
+        : <HongguoCloudFavorite>[];
+    final indexed = cloudOnly.indexed.toList()
+      ..sort((a, b) {
+        final byTime = b.$2.collectedAtMs.compareTo(a.$2.collectedAtMs);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    return [
+      for (final drama in local) (drama, null),
+      for (final entry in indexed) (entry.$2.drama, entry.$2),
+    ];
   }
 
   Widget _tabs() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
     child: Row(
       children: [
-        for (final tab in [(0, '我的追剧'), (1, '收藏'), (2, '预约')])
+        for (final tab in [(0, '追剧与收藏'), (1, '预约')])
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
@@ -159,12 +191,34 @@ class _SavedLibraryState extends State<SavedLibrary> {
     if (accepted) await sync.logout();
   }
 
-  Widget _accountHeader() {
+  Widget _accountHeader({bool compact = false}) {
     final account = sync.account;
+    if (!account.loggedIn && compact) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
+        child: Row(
+          children: [
+            const Icon(Icons.account_circle_outlined),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                account.expired
+                    ? '红果登录已失效，重新登录后合并显示云端收藏'
+                    : '登录红果后合并显示云端收藏并同步进度',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+            TextButton(onPressed: _login, child: const Text('登录红果')),
+          ],
+        ),
+      );
+    }
     if (!account.loggedIn) {
       return StatusPanel(
         title: account.expired ? '红果登录已失效' : '登录红果账号',
-        message: '登录后这里显示红果收藏与预约，观看记录、追剧和播放进度也会同步。',
+        message: '登录后这里合并显示红果收藏与预约，观看记录、追剧和播放进度也会同步。',
         icon: Icons.account_circle_outlined,
         action: '登录红果',
         onRetry: _login,
@@ -223,7 +277,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
     final accepted = await confirmAction(
       context,
       title: '取消收藏？',
-      message: '「${item.title}」会从红果收藏里移除，本地追剧也会取消。',
+      message: '「${item.title}」会从红果收藏里移除。',
       confirm: '取消收藏',
       destructive: true,
     );
@@ -236,8 +290,9 @@ class _SavedLibraryState extends State<SavedLibrary> {
     } else {
       final confirmed = await sync.removeCloudFavorite(item);
       if (mounted && !confirmed) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('取消收藏未能同步到红果，请刷新后重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('取消收藏未能同步到红果，请刷新后重试')));
       }
     }
   }
@@ -258,41 +313,28 @@ class _SavedLibraryState extends State<SavedLibrary> {
     subtitle: subtitle,
   );
 
-  Widget _cloudPage() {
-    final favorites = _tab == 1;
+  Widget _reservationsPage() {
     final tiles = <Widget>[];
     if (sync.account.loggedIn) {
-      if (favorites) {
-        for (final item in sync.cloudFavorites) {
-          tiles.add(
-            _cloudTile(
-              item.drama,
-              item.episodes > 0 ? '共 ${item.episodes} 集' : '红果收藏',
-              onMore: () => _removeCloudFavorite(item),
-            ),
-          );
-        }
-      } else {
-        for (final item in sync.cloudReservations) {
-          tiles.add(
-            _cloudTile(
-              item.drama,
-              item.upcoming
-                  ? item.heat
-                  : item.episodes > 0
-                  ? '已上线 · 共 ${item.episodes} 集'
-                  : '已上线',
-              badge: item.upcoming ? item.heat : null,
-              onTap: item.upcoming
-                  ? () => ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('「${item.title}」${item.heat}，上线后可观看'),
-                      ),
-                    )
-                  : null,
-            ),
-          );
-        }
+      for (final item in sync.cloudReservations) {
+        tiles.add(
+          _cloudTile(
+            item.drama,
+            item.upcoming
+                ? item.heat
+                : item.episodes > 0
+                ? '已上线 · 共 ${item.episodes} 集'
+                : '已上线',
+            badge: item.upcoming ? item.heat : null,
+            onTap: item.upcoming
+                ? () => ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('「${item.title}」${item.heat}，上线后可观看'),
+                    ),
+                  )
+                : null,
+          ),
+        );
       }
     }
     if (!sync.account.loggedIn) {
@@ -310,17 +352,11 @@ class _SavedLibraryState extends State<SavedLibrary> {
           header,
           Expanded(
             child: StatusPanel(
-              title: sync.loading
-                  ? '正在同步红果${favorites ? '收藏' : '预约'}'
-                  : favorites
-                  ? '红果收藏还是空的'
-                  : '还没有预约的剧',
+              title: sync.loading ? '正在同步红果预约' : '还没有预约的剧',
               message: sync.loading
                   ? '稍等一下，马上就好。'
-                  : sync.lastError ?? '在红果 App 里收藏或预约后，点右上角刷新同步。',
-              icon: favorites
-                  ? Icons.bookmark_border_rounded
-                  : Icons.event_available_outlined,
+                  : sync.lastError ?? '在红果 App 里预约后，点右上角刷新同步。',
+              icon: Icons.event_available_outlined,
               action: '刷新同步',
               onRetry: sync.loading ? null : sync.syncAll,
             ),
@@ -362,7 +398,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
         ? widget.store
         : Listenable.merge([widget.store, sync]),
     builder: (context, _) {
-      if (!widget.history && _tab != 0) return _cloudPage();
+      if (!widget.history && _tab == 1) return _reservationsPage();
       return _minePage(context);
     },
   );
@@ -372,9 +408,12 @@ class _SavedLibraryState extends State<SavedLibrary> {
     builder: (context, _) {
       final history = widget.store.history;
       final all = widget.history
-          ? history.map((entry) => entry.drama).toList()
-          : widget.store.favorites;
-      final items = all.where((drama) {
+          ? history
+                .map((entry) => (entry.drama, null as HongguoCloudFavorite?))
+                .toList()
+          : _mergedFavorites();
+      final items = all.where((entry) {
+        final drama = entry.$1;
         if (!matchesDramaQuery(drama, _search.text)) return false;
         final state = widget.store.following(drama.id);
         return widget.history ||
@@ -383,7 +422,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
                 ? state?.hasUpdates == true
                 : state?.status.name == _filter);
       }).toList();
-      final ids = items.map((drama) => drama.id).toSet();
+      final ids = items.map((entry) => entry.$1.id).toSet();
       final resume = history
           .where(
             (entry) =>
@@ -394,14 +433,14 @@ class _SavedLibraryState extends State<SavedLibrary> {
           )
           .firstOrNull;
       final header = [
-        if (!widget.history) _tabs(),
+        if (!widget.history) ...[_tabs(), _accountHeader(compact: true)],
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  '${widget.history ? '最近观看' : '我的追剧'} · ${all.length}',
+                  '${widget.history ? '最近观看' : '追剧与收藏'} · ${all.length}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -424,7 +463,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: widget.history ? '搜索观看记录' : '搜索追剧',
+              hintText: widget.history ? '搜索观看记录' : '搜索追剧与收藏',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _search.text.isEmpty
                   ? null
@@ -516,7 +555,7 @@ class _SavedLibraryState extends State<SavedLibrary> {
                           key: ValueKey(
                             'saved-tv-${widget.history}-$_filter-${_search.text}',
                           ),
-                          itemKeys: items.map((item) => item.id).toList(),
+                          itemKeys: items.map((item) => item.$1.id).toList(),
                           columns: columns,
                           itemExtent:
                               DramaTile.extentFor(context, tileWidth - 14) + 14,
@@ -524,7 +563,8 @@ class _SavedLibraryState extends State<SavedLibrary> {
                           onExitLeft: widget.onExitLeft,
                           onExitUp: widget.onExitUp,
                           itemBuilder: (_, index, node, onFocus) => _tile(
-                            items[index],
+                            items[index].$1,
+                            cloudOnly: items[index].$2,
                             focusNode: node,
                             onFocus: onFocus,
                           ),
@@ -556,7 +596,8 @@ class _SavedLibraryState extends State<SavedLibrary> {
                       constraints.maxWidth - 2 * padding,
                     ),
                     delegate: SliverChildBuilderDelegate(
-                      (_, index) => _tile(items[index]),
+                      (_, index) =>
+                          _tile(items[index].$1, cloudOnly: items[index].$2),
                       childCount: items.length,
                     ),
                   ),

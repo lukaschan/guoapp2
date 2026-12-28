@@ -87,7 +87,7 @@ void main() {
     expect(find.byKey(const ValueKey('toggle-search')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('bottom-nav-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('我的追剧'), findsOneWidget);
+    expect(find.text('追剧与收藏'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     debugDefaultTargetPlatformOverride = null;

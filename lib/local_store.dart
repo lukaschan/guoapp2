@@ -363,6 +363,17 @@ class LocalStore extends ChangeNotifier {
   Future<void> setCatalogView(CatalogView value) =>
       _setting(_key('catalogView'), jsonEncode(value.toJson()));
 
+  /// 追剧页默认 tab：'reservations'（预约，默认）或 'favorites'（追剧与收藏）。
+  String get savedDefaultTab =>
+      _configurationError == null &&
+          _string(_key('savedDefaultTab')) == 'favorites'
+      ? 'favorites'
+      : 'reservations';
+  Future<void> setSavedDefaultTab(String value) =>
+      {'reservations', 'favorites'}.contains(value)
+      ? _setting(_key('savedDefaultTab'), value)
+      : Future.value();
+
   Future<void> setCatalogSource(String source, {required bool allSources}) {
     final epoch = _epoch;
     return _queue(() async {
@@ -1042,6 +1053,8 @@ class LocalStore extends ChangeNotifier {
             'hongguoHiddenHistory': jsonDecode(
               _string(_key('hongguoHiddenHistory', profile.id)) ?? '{}',
             ),
+            'savedDefaultTab':
+                _string(_key('savedDefaultTab', profile.id)) ?? 'reservations',
           },
       },
     });
@@ -1124,6 +1137,11 @@ class LocalStore extends ChangeNotifier {
               ))) {
         throw const FormatException('备份红果历史墓碑无效');
       }
+      final savedDefaultTab = library['savedDefaultTab'];
+      if (savedDefaultTab != null &&
+          !{'reservations', 'favorites'}.contains(savedDefaultTab)) {
+        throw const FormatException('备份追剧页默认 tab 无效');
+      }
       if (searches.length > 20 ||
           searches.any(
             (value) => value is! String || value.runes.length > 80,
@@ -1187,6 +1205,8 @@ class LocalStore extends ChangeNotifier {
         _key('hongguoHiddenHistory', profile.id): jsonEncode(
           library['hongguoHiddenHistory'] ?? {},
         ),
+        _key('savedDefaultTab', profile.id):
+            library['savedDefaultTab'] as String? ?? 'reservations',
       });
     }
     await _commit(values, replace: true);

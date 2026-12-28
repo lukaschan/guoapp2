@@ -65,6 +65,16 @@ class HongguoQrLogin {
   final int expiresIn;
 }
 
+/// 从分集 ID 取红果 vid：Episode.id 是复合 ID `hongguo:<seriesID>:<vid>`，
+/// 也兼容纯数字 vid；取最后一段并校验，取不到返回 null。
+String? hongguoVidFromEpisodeId(String episodeId) {
+  final text = episodeId.trim();
+  final vid = text.contains(':') ? text.split(':').last : text;
+  return RegExp(r'^\d{1,30}$').hasMatch(vid) && vid.contains(RegExp('[1-9]'))
+      ? vid
+      : null;
+}
+
 Drama hongguoCloudDrama({
   required String seriesId,
   required String title,

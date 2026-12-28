@@ -154,6 +154,28 @@ func hgNumericID(value string) bool {
 	return nonZero
 }
 
+// hgEpisodeVid 从分集 ID 取红果 vid：App 侧 Episode.id 是复合 ID
+// 「hongguo:<seriesID>:<vid>」，也兼容纯数字 vid；取最后一段并校验。
+func hgEpisodeVid(episodeID string) string {
+	text := strings.TrimSpace(episodeID)
+	if index := strings.LastIndex(text, ":"); index >= 0 {
+		text = text[index+1:]
+	}
+	if hgNumericID(text) {
+		return text
+	}
+	return ""
+}
+
+// hgVidFromChapters 按 0 基集号下标从详情分集表取 vid（存量进度补报时
+// 本地历史没存 vid，靠 seriesId+index 解析）。
+func hgVidFromChapters(chapters []Chapter, index int) string {
+	if index < 0 || index >= len(chapters) {
+		return ""
+	}
+	return hgEpisodeVid(chapters[index].ID)
+}
+
 func hgAccountIDOf(value any) string {
 	text := strings.TrimSpace(hgAccountString(value))
 	if hgNumericID(text) {
@@ -1662,10 +1684,22 @@ func hgProgressBodies(seriesID, episodeID string, index int, positionMS, nowMS i
 }
 
 func (downloader *Downloader) hgAccountReportProgress(ctx context.Context, session *hgAccountSession, input hgAccountInput) (map[string]any, error) {
-	if !hgNumericID(input.SeriesID) || !hgNumericID(input.EpisodeID) {
+	if !hgNumericID(input.SeriesID) {
 		return nil, errors.New("剧集编号无效")
 	}
-	progressBody, historyBody := hgProgressBodies(input.SeriesID, input.EpisodeID, input.Index, input.PositionMS, time.Now().UnixMilli())
+	vid := hgEpisodeVid(input.EpisodeID)
+	if vid == "" && strings.TrimSpace(input.EpisodeID) == "" {
+		// 存量补报：本地历史只有集号，按详情分集表解析 vid。
+		detail, err := downloader.hongguoAppDetail(ctx, input.SeriesID)
+		if err != nil {
+			return nil, errors.New("解析分集编号失败，请稍后重试")
+		}
+		vid = hgVidFromChapters(detail.Chapters, input.Index)
+	}
+	if vid == "" {
+		return nil, errors.New("剧集编号无效")
+	}
+	progressBody, historyBody := hgProgressBodies(input.SeriesID, vid, input.Index, input.PositionMS, time.Now().UnixMilli())
 	if err := downloader.hgAccountWrite(ctx, session, "/reading/bookapi/read_progress/upload/v1/", progressBody, "同步播放进度"); err != nil {
 		return nil, err
 	}

@@ -252,7 +252,10 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(repository.favoriteWrites.last, ('100', false));
     // 进度节流：同集 30 秒内只报一次，flush 补报，换集立刻报。
-    final episode = Episode({'id': '12345', 'currentEpisode': 4}, 4);
+    final episode = Episode({
+      'id': 'hongguo:100:12345',
+      'currentEpisode': 4,
+    }, 4);
     sync.reportProgress(
       drama: drama,
       episode: episode,
@@ -274,7 +277,7 @@ void main() {
     );
     sync.reportProgress(
       drama: drama,
-      episode: Episode({'id': '12346', 'currentEpisode': 5}, 5),
+      episode: Episode({'id': 'hongguo:100:12346', 'currentEpisode': 5}, 5),
       index: 4,
       positionSeconds: 3,
     );
@@ -284,5 +287,94 @@ void main() {
       ('100', '12345', 3, 25000),
       ('100', '12346', 4, 3000),
     ]);
+  });
+
+  test('复合分集 ID 剥出 vid，纯数字兼容，非法返回 null', () {
+    expect(hongguoVidFromEpisodeId('hongguo:100:90012'), '90012');
+    expect(hongguoVidFromEpisodeId('90012'), '90012');
+    expect(hongguoVidFromEpisodeId('hongguo:100:'), isNull);
+    expect(hongguoVidFromEpisodeId('hongguo:100:abc'), isNull);
+    expect(hongguoVidFromEpisodeId(''), isNull);
+  });
+
+  test('存量补报筛选：本地领先或云端缺失才补，墓碑与落后不补', () {
+    WatchEntry local(String id, int episode, double position, int ms) =>
+        WatchEntry(
+          drama: Drama(id: id, source: 'hongguo', title: '剧$id'),
+          episode: episode,
+          position: position,
+          duration: 90,
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(ms),
+        );
+    final candidates = hongguoBackfillCandidates(
+      [
+        local('hongguo:100', 12, 30, 9000), // 云端第 9 集，本地更新且靠前
+        local('hongguo:200', 3, 10, 9000), // 云端没有
+        local('hongguo:300', 2, 10, 9000), // 云端更靠前
+        local('hongguo:400', 8, 10, 1000), // 本地更旧
+        local('hongguo:500', 8, 10, 9000), // 墓碑
+        WatchEntry(
+          drama: const Drama(id: 'other:1', source: 'other', title: '其他源'),
+          episode: 5,
+          position: 10,
+          duration: 90,
+          updatedAt: DateTime(2026),
+        ),
+      ],
+      [
+        cloudHistory('100', vidIndex: 9, position: 80, updatedAtMs: 5000),
+        cloudHistory('300', vidIndex: 6, updatedAtMs: 5000),
+        cloudHistory('400', vidIndex: 2, updatedAtMs: 5000),
+      ],
+      {'hongguo:500'},
+    );
+    expect(candidates.map((entry) => entry.drama.id), [
+      'hongguo:100',
+      'hongguo:200',
+    ]);
+  });
+
+  test('同步时补报存量进度，episodeId 传空由核心按集号解析', () async {
+    final store = await createStore();
+    final repository = HongguoFixtureRepository();
+    final sync = HongguoSync(repository, store);
+    addTearDown(sync.dispose);
+    await store.saveWatch(
+      WatchEntry(
+        drama: drama,
+        episode: 12,
+        position: 30,
+        duration: 90,
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(9000),
+      ),
+    );
+    repository.history = [
+      cloudHistory('100', vidIndex: 9, position: 80, updatedAtMs: 5000),
+    ];
+    await sync.refreshStatus();
+    await sync.syncAll();
+    expect(repository.progressWrites, [('100', '', 11, 30000)]);
+    expect(sync.lastSyncNote, contains('补报 1 条播放进度'));
+  });
+
+  test('追剧页默认 tab 默认预约，保存后重启恢复，非法字段仍被拒', () async {
+    expect(LocalSnapshot.owns('savedDefaultTab'), isTrue);
+    expect(LocalSnapshot.owns('profile.kid.savedDefaultTab'), isTrue);
+    expect(LocalSnapshot.owns('savedDefaultTa'), isFalse);
+    final store = await createStore();
+    expect(store.savedDefaultTab, 'reservations');
+    await store.setSavedDefaultTab('favorites');
+    expect(store.savedDefaultTab, 'favorites');
+    final prefs = await SharedPreferences.getInstance();
+    final restarted = LocalStore(prefs);
+    addTearDown(restarted.dispose);
+    expect(restarted.savedDefaultTab, 'favorites');
+    await restarted.setSavedDefaultTab('bogus');
+    expect(restarted.savedDefaultTab, 'favorites');
+    final snapshot = LocalSnapshot.empty(prefs);
+    await expectLater(
+      snapshot.commit({'savedDefaultTa': 'favorites'}),
+      throwsStateError,
+    );
   });
 }

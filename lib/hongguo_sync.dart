@@ -7,6 +7,39 @@ import 'hongguo_account.dart';
 import 'local_store.dart';
 import 'models.dart';
 
+/// 存量进度补报筛选：本地红果历史比云端同剧更新且集号/位置更靠前，
+/// 或云端没有这部剧的，补报上云（本地删过的墓碑条目不补）。
+/// 按更新时间倒序，最多 20 条。
+List<WatchEntry> hongguoBackfillCandidates(
+  List<WatchEntry> local,
+  List<HongguoCloudHistory> cloud,
+  Set<String> hiddenIds,
+) {
+  final cloudBySeries = {for (final item in cloud) item.seriesId: item};
+  final candidates = <WatchEntry>[];
+  for (final entry in local) {
+    final drama = entry.drama;
+    if (drama.source != 'hongguo' || !drama.id.startsWith('hongguo:')) {
+      continue;
+    }
+    if (hiddenIds.contains(drama.id) || entry.episode < 1) continue;
+    final remote = cloudBySeries[drama.id.substring('hongguo:'.length)];
+    if (remote == null) {
+      candidates.add(entry);
+      continue;
+    }
+    final localMs = entry.updatedAt.millisecondsSinceEpoch;
+    final remoteEpisode = remote.vidIndex > 0 ? remote.vidIndex : 1;
+    final ahead =
+        entry.episode > remoteEpisode ||
+        (entry.episode == remoteEpisode &&
+            entry.position > remote.position + 1);
+    if (localMs > remote.updatedAtMs && ahead) candidates.add(entry);
+  }
+  candidates.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  return candidates.take(20).toList();
+}
+
 /// 红果账号同步：登录状态、云端收藏/预约缓存、历史合并、收藏与进度写回。
 /// 所有写回失败都静默（只记 lastError），不回滚本地、不阻塞界面。
 class HongguoSync extends ChangeNotifier {
@@ -73,6 +106,9 @@ class HongguoSync extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      // 合并前先留本地历史快照，合并后按它补报本地领先云端的存量进度。
+      final localHistory = store.history;
+      final hiddenIds = store.hongguoHiddenHistory.keys.toSet();
       final history = await repository.hongguoCloudHistory();
       final merged = await store.mergeCloudHistory(history);
       cloudFavorites = await repository.hongguoCloudFavorites();
@@ -84,12 +120,20 @@ class HongguoSync extends ChangeNotifier {
         reservationError = '预约同步失败：$error';
       }
       final pushed = await _pushLocalFavorites();
+      final backfilled = await _backfillProgress(
+        hongguoBackfillCandidates(localHistory, history, hiddenIds),
+      );
       lastSyncAt = DateTime.now();
-      lastError = reservationError;
+      lastError = [
+        ?reservationError,
+        if (backfilled.$2 > 0) '${backfilled.$2} 条播放进度补报失败',
+      ].join('；');
+      if (lastError!.isEmpty) lastError = null;
       lastSyncNote = [
         if (merged > 0) '合并 $merged 条观看记录',
         if (pushed.$1 > 0) '推送 ${pushed.$1} 部追剧到红果',
         if (pushed.$2 > 0) '${pushed.$2} 部推送失败',
+        if (backfilled.$1 > 0) '补报 ${backfilled.$1} 条播放进度',
       ].join('，');
       if (pushed.$1 > 0) {
         cloudFavorites = await repository.hongguoCloudFavorites();
@@ -111,8 +155,7 @@ class HongguoSync extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 本地我的追剧里红果源、云端收藏没有的，串行限速推上去；失败跳过计数。
-  /// 本地历史存量不批量推，靠后续播放上报自然收敛。
+  /// 本地追剧里红果源、云端收藏没有的，串行限速推上去；失败跳过计数。
   Future<(int, int)> _pushLocalFavorites() async {
     final cloudIds = cloudFavorites.map((item) => item.seriesId).toSet();
     final missing = store.favorites
@@ -140,6 +183,28 @@ class HongguoSync extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 350));
     }
     return (pushed, failed);
+  }
+
+  /// 存量进度补报：本地历史没存 vid，episodeId 传空由核心按
+  /// seriesId+index 查详情解析。串行限速，失败跳过计数、不中断同步。
+  Future<(int, int)> _backfillProgress(List<WatchEntry> candidates) async {
+    var done = 0;
+    var failed = 0;
+    for (final entry in candidates) {
+      try {
+        await repository.hongguoReportProgress(
+          seriesId: entry.drama.id.substring('hongguo:'.length),
+          episodeId: '',
+          index: entry.episode - 1,
+          positionMs: (entry.position * 1000).round(),
+        );
+        done++;
+      } catch (_) {
+        failed++;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
+    return (done, failed);
   }
 
   void _favoriteChanged(Drama drama, bool added) {
@@ -191,8 +256,10 @@ class HongguoSync extends ChangeNotifier {
     if (!account.loggedIn || drama.source != 'hongguo') return;
     if (!drama.id.startsWith('hongguo:')) return;
     final seriesId = drama.id.substring('hongguo:'.length);
-    if (!RegExp(r'^\d{1,30}$').hasMatch(episode.id)) return;
-    final key = '$seriesId:${episode.id}';
+    // Episode.id 是复合 ID「hongguo:<seriesID>:<vid>」，剥出 vid 再上报。
+    final vid = hongguoVidFromEpisodeId(episode.id);
+    if (vid == null) return;
+    final key = '$seriesId:$vid';
     final now = DateTime.now();
     if (!flush &&
         key == _lastReportKey &&
@@ -205,7 +272,7 @@ class HongguoSync extends ChangeNotifier {
       try {
         await repository.hongguoReportProgress(
           seriesId: seriesId,
-          episodeId: episode.id,
+          episodeId: vid,
           index: index,
           positionMs: (positionSeconds * 1000).round(),
         );

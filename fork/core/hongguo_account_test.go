@@ -250,3 +250,32 @@ func TestHGAccountExpiredDetection(t *testing.T) {
 		t.Errorf("business error misclassified: %v", err)
 	}
 }
+
+// App 侧 Episode.id 是复合 ID「hongguo:<seriesID>:<vid>」，进度写回必须剥出 vid。
+func TestHGAccountEpisodeVid(t *testing.T) {
+	for input, want := range map[string]string{
+		"hongguo:7600000000000000001:7600000000000000012": "7600000000000000012",
+		"7600000000000000012":                             "7600000000000000012",
+		" hongguo:1:42 ":                                  "42",
+		"":                                                "",
+		"hongguo:1:":                                      "",
+		"hongguo:1:abc":                                   "",
+		"0":                                               "",
+	} {
+		if got := hgEpisodeVid(input); got != want {
+			t.Errorf("hgEpisodeVid(%q) = %q, want %q", input, got, want)
+		}
+	}
+	chapters := []Chapter{
+		{ID: "hongguo:100:9001"},
+		{ID: "hongguo:100:9002"},
+	}
+	if got := hgVidFromChapters(chapters, 1); got != "9002" {
+		t.Errorf("hgVidFromChapters index 1 = %q, want 9002", got)
+	}
+	for _, index := range []int{-1, 2} {
+		if got := hgVidFromChapters(chapters, index); got != "" {
+			t.Errorf("hgVidFromChapters index %d = %q, want empty", index, got)
+		}
+	}
+}

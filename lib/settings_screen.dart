@@ -84,6 +84,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  static String savedTabLabel(String value) =>
+      value == 'favorites' ? '追剧与收藏' : '预约';
+
+  Future<void> _chooseSavedTab() async {
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('追剧页默认 tab'),
+        children: [
+          RadioGroup<String>(
+            groupValue: widget.store.savedDefaultTab,
+            onChanged: (value) => Navigator.pop(context, value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final tab in ['reservations', 'favorites'])
+                  RadioListTile<String>(
+                    value: tab,
+                    title: Text(savedTabLabel(tab)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (selected != null && mounted) {
+      await saveUserChange(
+        context,
+        () => widget.store.setSavedDefaultTab(selected),
+      );
+    }
+  }
+
+  Future<void> _chooseGlassSavedTab() async {
+    final selected = await showChoiceSheet<String>(
+      context,
+      title: '追剧页默认 tab',
+      choices: [
+        for (final tab in ['reservations', 'favorites'])
+          SheetChoice(
+            tab,
+            savedTabLabel(tab),
+            selected: widget.store.savedDefaultTab == tab,
+            icon: tab == 'reservations'
+                ? LucideIcons.listChecks
+                : LucideIcons.bookmark,
+          ),
+      ],
+    );
+    if (selected != null && mounted) {
+      await saveUserChange(
+        context,
+        () => widget.store.setSavedDefaultTab(selected),
+      );
+    }
+  }
+
   Future<void> _backup(bool restore) async {
     setState(() {
       _busy = true;
@@ -181,6 +239,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text(AppTheme.label(widget.store.themeMode)),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: _chooseTheme,
+          ),
+          ListTile(
+            key: const ValueKey('saved-default-tab-setting'),
+            leading: const Icon(Icons.bookmark_border_rounded),
+            title: const Text('追剧页默认 tab'),
+            subtitle: Text(savedTabLabel(widget.store.savedDefaultTab)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _chooseSavedTab,
           ),
           ListTile(
             leading: const Icon(Icons.people_outline),
@@ -542,6 +608,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: '外观主题',
             detail: AppTheme.label(store.themeMode),
             onTap: _chooseGlassTheme,
+          ),
+          _glassRow(
+            key: const ValueKey('saved-default-tab-setting'),
+            icon: LucideIcons.bookmark,
+            color: const Color(0xFFFF9500),
+            title: '追剧页默认 tab',
+            detail: savedTabLabel(store.savedDefaultTab),
+            onTap: _chooseGlassSavedTab,
           ),
           _glassRow(
             icon: LucideIcons.users,
